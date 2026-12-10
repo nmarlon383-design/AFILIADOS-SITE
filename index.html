@@ -870,11 +870,14 @@
             geminiApiKey: 'achados_ia_gemini_api_key_v1'
         };
 
+        const DEFAULT_GEMINI_API_KEY = '';
+
         function getGeminiApiKey() {
             try {
-                return (localStorage.getItem(STORAGE_KEYS.geminiApiKey) || '').trim();
+                const saved = (localStorage.getItem(STORAGE_KEYS.geminiApiKey) || '').trim();
+                return saved || DEFAULT_GEMINI_API_KEY;
             } catch {
-                return '';
+                return DEFAULT_GEMINI_API_KEY;
             }
         }
 
