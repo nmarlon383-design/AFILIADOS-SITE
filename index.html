@@ -216,6 +216,42 @@
                     </div>
                 </div>
 
+                <!-- CONFIGURAÇÃO DA CHAVE API DO GEMINI (ATIVA TODAS AS IAS NO SITE LANÇADO) -->
+                <div class="mt-6 rounded-2xl bg-slate-900/85 border border-indigo-500/30 p-4 sm:p-5">
+                    <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                        <div class="space-y-1">
+                            <div class="flex items-center gap-2">
+                                <i class="fa-solid fa-key text-indigo-400"></i>
+                                <h3 class="text-sm font-extrabold text-white">Chave API Google Gemini (Ativar IAs no Site Publicado)</h3>
+                                <span id="gemini-key-status-badge" class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold">
+                                    Não configurada
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-400">
+                                Cole sua chave gerada no Google AI Studio (<span class="text-slate-300">aistudio.google.com</span>). Ela fica salva apenas neste navegador.
+                            </p>
+                        </div>
+                        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto">
+                            <input
+                                id="admin-gemini-api-key"
+                                type="password"
+                                autocomplete="off"
+                                placeholder="AIzaSy..."
+                                class="w-full sm:w-64 px-3.5 py-2 rounded-xl bg-slate-950 border border-slate-700 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-indigo-500"
+                            />
+                            <button type="button" onclick="toggleGeminiKeyVisibility()" title="Mostrar ou ocultar chave" class="px-3 py-2 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-300 border border-slate-700 text-xs font-bold shrink-0">
+                                <i id="gemini-key-eye-icon" class="fa-regular fa-eye"></i>
+                            </button>
+                            <button type="button" onclick="saveGeminiApiKey()" class="px-3.5 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold shrink-0 transition">
+                                Salvar Chave
+                            </button>
+                            <button type="button" onclick="clearGeminiApiKey()" class="px-3 py-2 rounded-xl bg-rose-500/10 hover:bg-rose-500/20 text-rose-400 border border-rose-500/25 text-xs font-bold shrink-0 transition">
+                                Limpar
+                            </button>
+                        </div>
+                    </div>
+                </div>
+
                 <!-- PAINEL DE CLIQUES NOS LINKS (AO ENTRAR NO LINK) -->
                 <div class="mt-8 mb-8 rounded-2xl bg-slate-900/80 border border-slate-800 p-5">
                     <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
@@ -830,7 +866,73 @@
             shopee: 'achados_ia_shopee_v1',
             favorites: 'achados_ia_favorites_v1',
             likedProducts: 'achados_ia_liked_products_v1',
-            user: 'achados_ia_user_v1'
+            user: 'achados_ia_user_v1',
+            geminiApiKey: 'achados_ia_gemini_api_key_v1'
+        };
+
+        function getGeminiApiKey() {
+            try {
+                return (localStorage.getItem(STORAGE_KEYS.geminiApiKey) || '').trim();
+            } catch {
+                return '';
+            }
+        }
+
+        function refreshGeminiKeyStatusUi() {
+            const key = getGeminiApiKey();
+            const input = document.getElementById('admin-gemini-api-key');
+            const badge = document.getElementById('gemini-key-status-badge');
+            if (input && key && !input.value) {
+                input.value = key;
+            }
+            if (badge) {
+                if (key) {
+                    badge.className = 'px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-bold';
+                    badge.textContent = 'Chave Ativa';
+                } else {
+                    badge.className = 'px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-300 border border-amber-500/30 text-[10px] font-bold';
+                    badge.textContent = 'Não configurada';
+                }
+            }
+        }
+
+        window.saveGeminiApiKey = function() {
+            const input = document.getElementById('admin-gemini-api-key');
+            const val = (input?.value || '').trim();
+            if (!val) {
+                showToast('Cole sua chave API do Gemini antes de salvar.');
+                return;
+            }
+            try {
+                localStorage.setItem(STORAGE_KEYS.geminiApiKey, val);
+                refreshGeminiKeyStatusUi();
+                showToast('Chave API do Gemini salva! Todas as IAs estão prontas.');
+            } catch {
+                showToast('Não foi possível salvar no navegador.');
+            }
+        };
+
+        window.clearGeminiApiKey = function() {
+            try {
+                localStorage.removeItem(STORAGE_KEYS.geminiApiKey);
+            } catch {
+                // ignora
+            }
+            const input = document.getElementById('admin-gemini-api-key');
+            if (input) input.value = '';
+            refreshGeminiKeyStatusUi();
+            showToast('Chave API removida deste navegador.');
+        };
+
+        window.toggleGeminiKeyVisibility = function() {
+            const input = document.getElementById('admin-gemini-api-key');
+            const icon = document.getElementById('gemini-key-eye-icon');
+            if (!input) return;
+            const isPwd = input.type === 'password';
+            input.type = isPwd ? 'text' : 'password';
+            if (icon) {
+                icon.className = isPwd ? 'fa-regular fa-eye-slash' : 'fa-regular fa-eye';
+            }
         };
 
         let products = [...DEFAULT_PRODUCTS];
@@ -1611,8 +1713,8 @@ Regras:
         }
 
         async function callGeminiTextWithRetry(prompt, maxRetries = 2) {
-            const apiKey = '';
-            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash-preview-09-2025:generateContent?key=${apiKey}`;
+            const apiKey = getGeminiApiKey();
+            const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3-flash-preview:generateContent?key=${apiKey}`;
             const payload = {
                 contents: [{ role: 'user', parts: [{ text: prompt }] }],
                 generationConfig: { responseMimeType: 'application/json' }
@@ -1888,7 +1990,7 @@ Retorne JSON estrito com:
             }
 
             try {
-                const apiKey = '';
+                const apiKey = getGeminiApiKey();
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
                 const payload = {
                     contents: [{
@@ -1957,7 +2059,7 @@ Retorne JSON estrito com:
             }
 
             try {
-                const apiKey = '';
+                const apiKey = getGeminiApiKey();
                 const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
                 const parts = [{
                     text: `Edit or restyle the product image for "${productName}" with instruction: ${instruction}. Keep product recognizable and clean.`
@@ -2360,7 +2462,7 @@ Retorne JSON estrito com:
                 let videoUrl = '';
 
                 try {
-                    const apiKey = '';
+                    const apiKey = getGeminiApiKey();
                     const veoUrl = `https://generativelanguage.googleapis.com/v1beta/models/veo-2.0-generate-001:predictLongRunning?key=${apiKey}`;
                     const res = await fetch(veoUrl, {
                         method: 'POST',
@@ -3293,6 +3395,7 @@ Retorne JSON estrito com:
         // INICIALIZAÇÃO
         // =========================================================================
         loadPersistedState();
+        refreshGeminiKeyStatusUi();
         updateFavCount();
         loadAffiliateAccountsConfig();
         renderCategoryPills();
