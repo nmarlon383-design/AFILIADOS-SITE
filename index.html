@@ -1906,16 +1906,17 @@ Retorne JSON estrito com:
                 if (imageInput) {
                     if (detectedImage) {
                         applyImagesToInputs(foundImages);
-                    } else if (!imageInput.value.trim() || isStoreLogoOrIconUrl(imageInput.value)) {
-                        const fallbackLabel = (titleInput?.value || storeSelect?.value || 'Produto').trim();
-                        imageInput.value = getFallbackImage(fallbackLabel);
+                    } else if (!imageInput.value.trim()) {
+                        imageInput.value = getFallbackImage(titleInput?.value || 'Produto');
                     }
                 }
 
-                setAdminPreviewMode('photo');
                 updateLivePreview();
-
-                showToast(`Produto identificado: "${(titleInput?.value || detectedTitle).slice(0, 34)}" (${foundImages.length} foto(s))`);
+                showToast(
+                    foundImages.length > 0
+                        ? `${foundImages.length} imagem(ns) e dados detectados do link!`
+                        : 'Nome e dados preenchidos! Clique em "Gerar IA" para criar uma imagem.'
+                );
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -1926,16 +1927,14 @@ Retorne JSON estrito com:
 
         window.optimizeListingWithAi = async function() {
             const titleEl = document.getElementById('prod-title');
-            const catEl = document.getElementById('prod-category');
+            const storeEl = document.getElementById('prod-store');
             const badgeEl = document.getElementById('prod-badge');
             const descEl = document.getElementById('prod-description');
-            const storeEl = document.getElementById('prod-store');
             const btn = document.getElementById('ai-optimize-btn');
 
             const currentTitle = (titleEl?.value || '').trim();
-            const currentStore = (storeEl?.value || 'Loja').trim();
             if (!currentTitle) {
-                showToast('Digite o nome ou título do produto para a IA otimizar.');
+                showToast('Digite um título ou nome do produto primeiro.');
                 return;
             }
 
@@ -1945,33 +1944,25 @@ Retorne JSON estrito com:
             }
 
             try {
-                const prompt = `Você é um copywriter de e-commerce brasileiro. Dado o produto "${currentTitle}" da loja "${currentStore}", retorne um JSON estrito com as chaves:
-"title" (título atraente e claro até 75 caracteres),
-"category" (uma destas: "Eletrônicos", "Casa & Cozinha", "Moda & Beleza", "Gamer", "Achados"),
-"badge" (selo curto até 18 caracteres, ex: "Achado Viral"),
-"description" (descrição persuasiva em português até 180 caracteres).`;
+                const store = (storeEl?.value || 'Loja').trim();
+                const aiCopy = await callGeminiTextWithRetry(
+                    `Melhore este anúncio de produto afiliado em português. Título: "${currentTitle}", Loja: "${store}". Retorne JSON estrito com "title" (título atrativo até 70 caracteres), "badge" (selo curto até 18 caracteres) e "description" (descrição persuasiva até 180 caracteres).`,
+                    1
+                );
 
-                const aiResult = await callGeminiTextWithRetry(prompt);
-
-                if (aiResult && typeof aiResult === 'object') {
-                    if (aiResult.title && titleEl) titleEl.value = String(aiResult.title);
-                    if (aiResult.category && catEl && CATEGORIES.includes(aiResult.category)) catEl.value = aiResult.category;
-                    if (aiResult.badge && badgeEl) badgeEl.value = String(aiResult.badge);
-                    if (aiResult.description && descEl) descEl.value = String(aiResult.description);
+                if (aiCopy && typeof aiCopy === 'object') {
+                    if (aiCopy.title && titleEl) titleEl.value = String(aiCopy.title).trim();
+                    if (aiCopy.badge && badgeEl) badgeEl.value = String(aiCopy.badge).trim();
+                    if (aiCopy.description && descEl) descEl.value = String(aiCopy.description).trim();
                 } else {
-                    if (titleEl && !currentTitle.toLowerCase().includes('oferta')) {
-                        titleEl.value = `${currentTitle} — Oferta em Destaque`;
-                    }
-                    if (badgeEl && !badgeEl.value.trim()) {
-                        badgeEl.value = 'Achado IA';
-                    }
+                    if (badgeEl && !badgeEl.value.trim()) badgeEl.value = 'Oferta IA';
                     if (descEl && !descEl.value.trim()) {
-                        descEl.value = `${currentTitle} disponível na ${currentStore}, ideal para quem busca praticidade e ótimo custo-benefício.`;
+                        descEl.value = `${currentTitle} com ótimo custo-benefício disponível na ${store}. Aproveite antes que acabe!`;
                     }
                 }
 
                 updateLivePreview();
-                showToast('Copy e selo otimizados com IA!');
+                showToast('Copy do produto otimizado com IA!');
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -1980,12 +1971,131 @@ Retorne JSON estrito com:
             }
         };
 
+        function buildCanvasStudioPosterDataUrl(productName, storeName = 'Oferta IA', price = 0, accentColor = '#6366f1') {
+            const canvas = document.createElement('canvas');
+            canvas.width = 800;
+            canvas.height = 600;
+            const ctx = canvas.getContext('2d');
+            if (!ctx) return getFallbackImage(productName);
+
+            const bg = ctx.createLinearGradient(0, 0, 800, 600);
+            bg.addColorStop(0, '#090d1a');
+            bg.addColorStop(0.5, '#1e1b4b');
+            bg.addColorStop(1, '#0f172a');
+            ctx.fillStyle = bg;
+            ctx.fillRect(0, 0, 800, 600);
+
+            const glow = ctx.createRadialGradient(400, 260, 20, 400, 260, 260);
+            glow.addColorStop(0, accentColor + '55');
+            glow.addColorStop(1, 'transparent');
+            ctx.fillStyle = glow;
+            ctx.fillRect(0, 0, 800, 600);
+
+            ctx.strokeStyle = 'rgba(148, 163, 184, 0.25)';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            ctx.roundRect(36, 36, 728, 528, 28);
+            ctx.stroke();
+
+            ctx.fillStyle = accentColor;
+            ctx.beginPath();
+            ctx.roundRect(68, 68, 190, 38, 19);
+            ctx.fill();
+
+            ctx.fillStyle = '#ffffff';
+            ctx.font = 'bold 16px Inter, sans-serif';
+            ctx.fillText(String(storeName || 'ACHADOS IA').toUpperCase().slice(0, 18), 88, 93);
+
+            ctx.fillStyle = '#f8fafc';
+            ctx.font = 'bold 34px Plus Jakarta Sans, Inter, sans-serif';
+            const words = String(productName || 'Produto em Destaque').split(/\s+/);
+            const lines = [];
+            let currentLine = '';
+            words.forEach(w => {
+                const test = currentLine ? `${currentLine} ${w}` : w;
+                if (test.length <= 28) {
+                    currentLine = test;
+                } else {
+                    if (currentLine) lines.push(currentLine);
+                    currentLine = w;
+                }
+            });
+            if (currentLine) lines.push(currentLine);
+
+            lines.slice(0, 3).forEach((line, i) => {
+                ctx.fillText(line, 68, 220 + i * 48);
+            });
+
+            if (Number(price) > 0) {
+                ctx.fillStyle = '#34d399';
+                ctx.font = 'bold 42px Plus Jakarta Sans, Inter, sans-serif';
+                ctx.fillText(`Por ${formatCurrency(price)}`, 68, 430);
+            } else {
+                ctx.fillStyle = '#a5b4fc';
+                ctx.font = '600 24px Inter, sans-serif';
+                ctx.fillText('Oferta selecionada em destaque', 68, 430);
+            }
+
+            ctx.fillStyle = '#94a3b8';
+            ctx.font = '600 16px Inter, sans-serif';
+            ctx.fillText('Arte gerada automaticamente • Vitrine AchadosIA', 68, 515);
+
+            return canvas.toDataURL('image/png');
+        }
+
+        async function requestGeminiImageGeneration(parts, aspectRatio = '4:3') {
+            const apiKey = getGeminiApiKey();
+            const models = ['gemini-3.1-flash-image', 'gemini-3.1-flash-lite-image'];
+            let lastError = '';
+
+            for (const modelName of models) {
+                try {
+                    const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/${modelName}:generateContent?key=${apiKey}`;
+                    const res = await fetch(apiUrl, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                            contents: [{ role: 'user', parts }],
+                            generationConfig: {
+                                responseModalities: ['TEXT', 'IMAGE'],
+                                imageConfig: { aspectRatio }
+                            }
+                        })
+                    });
+
+                    const data = await res.json().catch(() => ({}));
+                    if (!res.ok) {
+                        lastError = data?.error?.message || `Erro HTTP ${res.status}`;
+                        continue;
+                    }
+
+                    const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData?.data);
+                    if (part?.inlineData?.data) {
+                        const mime = part.inlineData.mimeType || 'image/png';
+                        return {
+                            imageUrl: `data:${mime};base64,${part.inlineData.data}`,
+                            error: ''
+                        };
+                    }
+                    lastError = 'A API não retornou bytes de imagem.';
+                } catch (err) {
+                    lastError = err?.message || 'Falha de conexão com a API.';
+                }
+            }
+
+            return { imageUrl: '', error: lastError };
+        }
+
         window.generateStudioImageWithAi = async function() {
             const titleEl = document.getElementById('prod-title');
+            const storeEl = document.getElementById('prod-store');
+            const priceEl = document.getElementById('prod-price');
             const imageEl = document.getElementById('prod-image');
             const btn = document.getElementById('ai-gen-img-btn');
 
             const productName = (titleEl?.value || '').trim() || 'Produto moderno em destaque';
+            const storeName = (storeEl?.value || 'Oferta IA').trim();
+            const priceVal = parseFloat(priceEl?.value) || 0;
 
             if (btn) {
                 btn.disabled = true;
@@ -1993,50 +2103,21 @@ Retorne JSON estrito com:
             }
 
             try {
-                const apiKey = getGeminiApiKey();
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
-                const payload = {
-                    contents: [{
-                        role: 'user',
-                        parts: [{
-                            text: `Clean professional e-commerce studio product photography of ${productName}, centered composition, soft studio lighting, clean dark slate or neutral studio background, high detail, no watermarks.`
-                        }]
-                    }],
-                    generationConfig: {
-                        responseModalities: ['IMAGE'],
-                        imageConfig: { aspectRatio: '4:3' }
-                    }
-                };
+                const { imageUrl, error } = await requestGeminiImageGeneration([{
+                    text: `Clean professional e-commerce studio product photography of ${productName}, centered composition, soft studio lighting, clean dark slate or neutral studio background, high detail, no watermarks.`
+                }], '4:3');
 
-                const res = await fetch(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify(payload)
-                });
-
-                let generatedUrl = '';
-                if (res.ok) {
-                    const data = await res.json();
-                    const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-                    if (part?.inlineData?.data && part?.inlineData?.mimeType) {
-                        generatedUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-                    }
-                }
-
-                if (!generatedUrl) {
-                    const safeLabel = encodeURIComponent(`${productName.slice(0, 22)} • Studio IA`);
-                    generatedUrl = `https://placehold.co/600x450/0f172a/818cf8?text=${safeLabel}`;
-                }
-
-                if (imageEl) imageEl.value = generatedUrl;
+                const finalUrl = imageUrl || buildCanvasStudioPosterDataUrl(productName, storeName, priceVal, '#6366f1');
+                if (imageEl) imageEl.value = finalUrl;
                 setAdminPreviewMode('photo');
                 updateLivePreview();
-                showToast('Imagem profissional gerada com IA!');
-            } catch {
-                const safeLabel = encodeURIComponent(`${productName.slice(0, 22)} • Studio IA`);
-                if (imageEl) imageEl.value = `https://placehold.co/600x450/0f172a/818cf8?text=${safeLabel}`;
-                updateLivePreview();
-                showToast('Imagem de estúdio aplicada.');
+
+                if (imageUrl) {
+                    showToast('Imagem profissional gerada com IA Gemini!');
+                } else {
+                    const reason = error ? ` (${error.slice(0, 70)})` : '';
+                    showToast(`Arte de estúdio gerada! Verifique sua chave Gemini para foto fotorrealista${reason}`);
+                }
             } finally {
                 if (btn) {
                     btn.disabled = false;
@@ -2048,11 +2129,15 @@ Retorne JSON estrito com:
         // IA EDITORA DE IMAGENS (Refina ou estiliza a imagem atual por comando)
         window.editImageWithAi = async function() {
             const titleEl = document.getElementById('prod-title');
+            const storeEl = document.getElementById('prod-store');
+            const priceEl = document.getElementById('prod-price');
             const imageEl = document.getElementById('prod-image');
             const promptEl = document.getElementById('ai-image-edit-prompt');
             const btn = document.getElementById('ai-edit-img-btn');
 
             const productName = (titleEl?.value || '').trim() || 'Produto';
+            const storeName = (storeEl?.value || 'Oferta IA').trim();
+            const priceVal = parseFloat(priceEl?.value) || 0;
             const currentImg = (imageEl?.value || '').trim();
             const instruction = (promptEl?.value || '').trim() || 'clean studio lighting, high contrast e-commerce highlight';
 
@@ -2062,8 +2147,6 @@ Retorne JSON estrito com:
             }
 
             try {
-                const apiKey = getGeminiApiKey();
-                const apiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-3.1-flash-image:generateContent?key=${apiKey}`;
                 const parts = [{
                     text: `Edit or restyle the product image for "${productName}" with instruction: ${instruction}. Keep product recognizable and clean.`
                 }];
@@ -2081,36 +2164,19 @@ Retorne JSON estrito com:
                     }
                 }
 
-                const res = await fetch(apiUrl, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({
-                        contents: [{ role: 'user', parts }],
-                        generationConfig: {
-                            responseModalities: ['IMAGE'],
-                            imageConfig: { aspectRatio: '4:3' }
-                        }
-                    })
-                });
+                const { imageUrl, error } = await requestGeminiImageGeneration(parts, '4:3');
+                const finalUrl = imageUrl || buildCanvasStudioPosterDataUrl(productName, `${storeName} • ${instruction.slice(0, 14)}`, priceVal, '#ec4899');
 
-                let editedUrl = '';
-                if (res.ok) {
-                    const data = await res.json();
-                    const part = data?.candidates?.[0]?.content?.parts?.find(p => p.inlineData);
-                    if (part?.inlineData?.data && part?.inlineData?.mimeType) {
-                        editedUrl = `data:${part.inlineData.mimeType};base64,${part.inlineData.data}`;
-                    }
-                }
-
-                if (!editedUrl) {
-                    const safeLabel = encodeURIComponent(`${productName.slice(0, 18)} • ${instruction.slice(0, 16)}`);
-                    editedUrl = `https://placehold.co/600x450/1e1b4b/f472b6?text=${safeLabel}`;
-                }
-
-                if (imageEl) imageEl.value = editedUrl;
+                if (imageEl) imageEl.value = finalUrl;
                 setAdminPreviewMode('photo');
                 updateLivePreview();
-                showToast('Imagem editada com IA!');
+
+                if (imageUrl) {
+                    showToast('Imagem editada com IA Gemini!');
+                } else {
+                    const reason = error ? ` (${error.slice(0, 70)})` : '';
+                    showToast(`Arte atualizada! Confira sua chave Gemini para edição fotorrealista${reason}`);
+                }
             } finally {
                 if (btn) {
                     btn.disabled = false;
